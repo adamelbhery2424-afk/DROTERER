@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لوحة مراقبة الدرون</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f5f9;--card:#fff;--text:#14213d;--muted:#6b7280;--line:#e2e6ee;
+  --accent:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--map:#eef2f8;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0b1220;--card:#131c31;--text:#e8edf7;--muted:#8b97b0;--line:#25304a;
+    --accent:#4d8dff;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--map:#0e1729;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0b1220;--card:#131c31;--text:#e8edf7;--muted:#8b97b0;--line:#25304a;
+  --accent:#4d8dff;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--map:#0e1729;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:16px;max-width:1100px;margin-inline:auto}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:1.25rem;margin:0}
+h1 small{color:var(--muted);font-weight:400;font-size:.8rem;display:block}
+.pill{padding:6px 14px;border-radius:99px;font-weight:700;font-size:.85rem;background:var(--line);color:var(--text)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 20%,transparent);color:var(--bad)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h3{margin:0 0 6px;font-size:.78rem;color:var(--muted);font-weight:600}
+.val{font-size:1.6rem;font-weight:700}
+.val small{font-size:.8rem;color:var(--muted);font-weight:400}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .4s,background .4s}
+.two{display:grid;gap:12px;grid-template-columns:1.3fr 1fr;margin-bottom:12px}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+canvas{width:100%;height:auto;aspect-ratio:4/3;border-radius:10px;background:var(--map);display:block}
+.motor{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.85rem}
+.motor b{width:26px}
+.motor .bar{flex:1;margin:0}
+.motor span{width:96px;text-align:start;color:var(--muted);font-size:.78rem}
+#log{max-height:200px;overflow-y:auto;font-size:.82rem;line-height:1.8;margin:0;padding:0;list-style:none}
+#log li{border-bottom:1px dashed var(--line);padding:2px 0}
+#log .w{color:var(--warn)}#log .e{color:var(--bad)}#log .o{color:var(--ok)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--bad);border-color:var(--bad)}
+.note{color:var(--muted);font-size:.78rem;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>لوحة مراقبة الدرون <small>DRONE-01 · بيانات حية من برنامج C</small></h1>
+  <span id="status" class="pill">على الأرض</span>
+</header>
+
+<div class="card" style="margin-bottom:12px">
+  <div class="btns">
+    <button class="primary" id="btnTake">إقلاع</button>
+    <button class="danger" id="btnMotor">محاكاة عطل في موتور</button>
+    <button class="danger" id="btnBatt">محاكاة بطارية ضعيفة</button>
+    <button class="danger" id="btnGust">رياح / اضطراب</button>
+    <button class="danger" id="btnRandom">مشكلة عشوائية</button>
+    <button class="danger" id="btnObs">عائق في الطريق</button>
+    <button id="btnPid">PID: شغال</button>
+    <button id="btnRth">رجوع للنقطة الأولى</button>
+    <button id="btnReset">إعادة ضبط</button>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>البطارية</h3><div class="val" id="batt">100<small>%</small></div><div class="bar"><i id="battBar"></i></div></div>
+  <div class="card"><h3>درجة الحرارة</h3><div class="val" id="temp">25<small>°C</small></div></div>
+  <div class="card"><h3>الارتفاع</h3><div class="val" id="alt">0<small>م</small></div></div>
+  <div class="card"><h3>السرعة</h3><div class="val" id="spd">0<small>م/ث</small></div></div>
+  <div class="card"><h3>المسافة من البداية</h3><div class="val" id="dist">0<small>م</small></div></div>
+  <div class="card"><h3>الميل (Roll / Pitch)</h3><div class="val" id="tilt">0° / 0°</div>
+    <svg viewBox="0 0 100 40" style="width:100%;height:44px;margin-top:6px"><clipPath id="hc"><rect x="0" y="0" width="100" height="40" rx="6"/></clipPath><g clip-path="url(#hc)"><rect width="100" height="40" fill="var(--map)"/><g id="horg"><line x1="-80" y1="20" x2="180" y2="20" stroke="var(--accent)" stroke-width="3"/></g></g><circle cx="50" cy="20" r="3" fill="var(--text)"/></svg></div>
+  <div class="card" style="grid-column:span 2"><h3>قرار الـ CNN</h3>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="val" id="aiLabel">—</div><div id="aiConf" style="color:var(--muted);font-weight:700">—</div></div>
+    <div class="bar"><i id="aiBar"></i></div>
+    <div id="aiStreak" style="font-size:.8rem;margin-top:10px"></div>
+    <div class="bar" style="height:5px;margin-top:4px"><i id="aiStreakBar" style="background:var(--warn)"></i></div>
+    <div class="note" id="aiNote" style="margin-top:6px"></div></div>
+  <div class="card"><h3>زمن الطيران</h3><div class="val" id="time">00:00</div></div>
+</div>
+
+<div class="two">
+  <div class="card">
+    <h3>الـ GPS ومسار الطيران</h3>
+    <canvas id="map" width="640" height="480"></canvas>
+    <div class="note" style="margin-top:6px"><b style="color:var(--bad)">●</b> عائق &nbsp;&nbsp; <b style="color:var(--warn)">- - -</b> المسار البديل المخطط (A*)</div>
+    <div class="note" id="coords">—</div>
+  </div>
+  <div>
+    <div class="card" style="margin-bottom:12px">
+      <h3>المواتير</h3>
+      <div id="motors"></div>
+    </div>
+    <div class="card">
+      <h3>سجل الأحداث</h3>
+      <ul id="log"></ul>
+    </div>
+  </div>
+</div>
+<div class="note">اضغط «إقلاع» لتشغيل برنامج الـ C. البيانات هنا جاية منه مباشرة.</div>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const HOME={lat:30.5965,lon:32.2715};
+  let S,es=null;
+  function init(){
+    S={mode:"IDLE",x:0,y:0,alt:0,spd:0,batt:100,temp:25,t:0,
+       motors:[0,1,2,3].map(()=>({rpm:0,t:25,fault:false})),path:[[0,0]]};
+    $("log").innerHTML="";render();
+  }
+  function log(msg,c){
+    const li=document.createElement("li");li.className=c||"";
+    li.textContent=new Date().toLocaleTimeString("ar-EG")+" · "+msg;$("log").prepend(li);
+  }
+  const NAMES={IDLE:["على الأرض",""],FLY:["في الطيران","ok"],RTH:["رجوع تلقائي للنقطة الأولى","warn"],LAND:["جاري الهبوط","warn"],DONE:["هبط بسلام","ok"]};
+  function connect(){
+    if(es)es.close();init();log("جاري الاتصال ببرنامج الـ C...","");
+    es=new EventSource("/stream");
+    es.onopen=()=>log("تم الاتصال","o");
+    es.onmessage=e=>{
+      const d=JSON.parse(e.data);
+      if(d.event){log(d.event,d.level);return;}
+      S.t=d.t;S.mode=d.mode;S.x=d.x;S.y=d.y;S.alt=d.alt;S.spd=d.speed;S.batt=d.battery;
+      d.rpm.forEach((r,i)=>{const m=S.motors[i];m.rpm=r;m.t=d.temp[i];m.fault=(r>0&&r<3500)||m.t>75;});
+      S.temp=Math.max(...d.temp)*.8+8;
+      S.path.push([S.x,S.y]);if(S.path.length>600)S.path.shift();
+      S.roll=d.roll||0;S.pitch=d.pitch||0;S.pid=d.pid;S.ai=d.ai||null;S.obs=d.obs||[];S.plan=d.plan||[];
+      render();
+      if(d.mode==="DONE"){es.close();es=null;}
+    };
+    es.onerror=()=>{
+      if(es&&S.mode!=="DONE")log("مفيش اتصال، اتأكد إن server.py شغال والموقع مفتوح من localhost:8000","e");
+      if(es){es.close();es=null;}
+    };
+  }
+  function cmd(c){fetch("/cmd/"+c,{method:"POST"}).catch(()=>log("الأمر ماوصلش للسيرفر","e"));}
+  function colorFor(v,lo,hi){return v<lo?"var(--bad)":v<hi?"var(--warn)":"var(--ok)";}
+  function render(){
+    const st=NAMES[S.mode]||NAMES.IDLE;$("status").textContent=st[0];$("status").className="pill "+st[1];
+    $("batt").firstChild.nodeValue=Math.round(S.batt);
+    $("battBar").style.width=S.batt+"%";$("battBar").style.background=colorFor(S.batt,20,40);
+    $("temp").firstChild.nodeValue=S.temp.toFixed(0);
+    $("alt").firstChild.nodeValue=S.alt.toFixed(0);
+    $("spd").firstChild.nodeValue=S.spd.toFixed(1);
+    $("dist").firstChild.nodeValue=Math.hypot(S.x,S.y).toFixed(0);
+    const ro=S.roll||0,pi=S.pitch||0;
+    $("tilt").textContent=ro.toFixed(1)+"° / "+pi.toFixed(1)+"°";
+    $("tilt").style.color=Math.max(Math.abs(ro),Math.abs(pi))>25?"var(--bad)":"";
+    $("horg").setAttribute("transform","rotate("+ro+" 50 20) translate(0 "+(pi*.3)+")");
+    $("btnPid").textContent="PID: "+(S.pid===0?"متوقف":"شغال");
+    const ai=S.ai,n=Math.round(S.t/.5)+1,L=$("aiLabel");
+    if(ai){
+      const sk=Math.min(ai.streak,ai.k),sev=ai.kind==="severe",mi=ai.kind==="minor";
+      L.textContent=sev?"عطل خطير في الموتور M"+ai.motor:(mi?"مشكلة بسيطة في الموتور M"+ai.motor:"سليم");
+      const col=sev?"var(--bad)":(mi?"var(--warn)":"var(--ok)");
+      L.style.color=col;
+      $("aiConf").textContent="ثقة "+Math.round(ai.conf*100)+"%";
+      $("aiBar").style.width=ai.conf*100+"%";$("aiBar").style.background=col;
+      $("aiStreak").textContent=ai.fired?"القرار: رجوع للنقطة الأولى (تم إرسال الأمر)":(mi?"القرار: مراقبة فقط، مش محتاجة رجوع":(sev?"تأكيدات متتالية: "+sk+" / "+ai.k:"القرار: كمّل الطيران"));
+      $("aiStreakBar").style.width=((sev||ai.fired)?sk/ai.k*100:0)+"%";
+      $("aiNote").textContent="الرجوع بيتم لما الموديل يشوف عطل خطير بثقة فوق "+Math.round(ai.thr*100)+"% "+ai.k+" مرات ورا بعض";
+    }else{
+      L.style.color="";
+      L.textContent=S.mode==="IDLE"?"—":(n<20?"بيجمّع القراءات... "+n+"/20":"الموديل غير مفعّل");
+      $("aiConf").textContent="—";$("aiBar").style.width="0";
+      $("aiStreak").textContent="";$("aiStreakBar").style.width="0";$("aiNote").textContent="";
+    }
+    const m=Math.floor(S.t/60),s=Math.floor(S.t%60);
+    $("time").textContent=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+    const lat=HOME.lat+S.y/111000,lon=HOME.lon+S.x/(111000*Math.cos(HOME.lat*Math.PI/180));
+    $("coords").textContent="GPS: "+lat.toFixed(6)+" , "+lon.toFixed(6)+"  ·  نقطة البداية: "+HOME.lat+" , "+HOME.lon;
+    $("motors").innerHTML=S.motors.map((mo,i)=>{
+      const pct=Math.min(100,mo.rpm/6000*100);
+      return '<div class="motor"><b>M'+(i+1)+'</b><div class="bar"><i style="width:'+pct+'%;background:'+(mo.fault?"var(--bad)":"var(--ok)")+'"></i></div><span>'+Math.round(mo.rpm)+' rpm · '+mo.t.toFixed(0)+'°</span></div>';
+    }).join("");
+    drawMap();
+  }
+  function drawMap(){
+    const c=$("map"),g=c.getContext("2d"),W=c.width,H=c.height,cs=getComputedStyle(document.documentElement);
+    g.clearRect(0,0,W,H);
+    g.strokeStyle=cs.getPropertyValue("--line");g.lineWidth=1;
+    for(let i=1;i<8;i++){g.beginPath();g.moveTo(i*W/8,0);g.lineTo(i*W/8,H);g.stroke();g.beginPath();g.moveTo(0,i*H/6);g.lineTo(W,i*H/6);g.stroke();}
+    const R=Math.max(55,...S.path.map(p=>Math.max(Math.abs(p[0]),Math.abs(p[1]))))*1.2;
+    const sc=Math.min(W,H)/2/R,px=x=>W/2+x*sc,py=y=>H/2-y*sc;
+    g.strokeStyle=cs.getPropertyValue("--accent");g.lineWidth=2.5;g.beginPath();
+    S.path.forEach((p,i)=>i?g.lineTo(px(p[0]),py(p[1])):g.moveTo(px(p[0]),py(p[1])));g.stroke();
+    (S.obs||[]).forEach(o=>{g.beginPath();g.arc(px(o[0]),py(o[1]),o[2]*sc,0,7);g.globalAlpha=.3;g.fillStyle=cs.getPropertyValue("--bad");g.fill();g.globalAlpha=1;g.lineWidth=2;g.strokeStyle=cs.getPropertyValue("--bad");g.stroke();});
+    if((S.plan||[]).length>1){g.save();g.setLineDash([7,5]);g.lineWidth=2.5;g.strokeStyle=cs.getPropertyValue("--warn");g.beginPath();S.plan.forEach((p,i)=>i?g.lineTo(px(p[0]),py(p[1])):g.moveTo(px(p[0]),py(p[1])));g.stroke();g.restore();}
+    g.fillStyle=cs.getPropertyValue("--ok");g.fillRect(px(0)-7,py(0)-7,14,14);
+    g.fillStyle=cs.getPropertyValue("--text");g.font="13px sans-serif";g.fillText("Home",px(0)+11,py(0)-9);
+    g.fillStyle=(S.mode==="RTH"||S.mode==="LAND")?cs.getPropertyValue("--bad"):cs.getPropertyValue("--accent");
+    g.beginPath();g.arc(px(S.x),py(S.y),8,0,7);g.fill();
+  }
+  $("btnTake").onclick=connect;
+  $("btnMotor").onclick=()=>cmd("motor");
+  $("btnBatt").onclick=()=>cmd("batt");
+  $("btnRth").onclick=()=>cmd("rth");
+  $("btnGust").onclick=()=>cmd("gust");
+  $("btnRandom").onclick=()=>cmd("random");
+  $("btnObs").onclick=()=>cmd("obs");
+  $("btnPid").onclick=()=>cmd("pid");
+  $("btnReset").onclick=()=>{if(es){es.close();es=null;}init();};
+  init();
+})();
+</script>
+</body>
+</html>
